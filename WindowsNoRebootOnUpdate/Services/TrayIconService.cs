@@ -7,22 +7,22 @@ using System;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
-using System.Windows.Input;
 
 namespace WindowsNoRebootOnUpdate.Services;
 
-internal partial class TrayIconService
+internal partial class TrayIconService : IDisposable
 {
-    private TaskbarIcon? _taskbarIcon;
-    private Icon? _icon;
-    private MainWindow? _mainWindow;
+    private TaskbarIcon? _TaskbarIcon;
+    private Icon? _Icon;
+    private MainWindow? _MainWindow;
+    private bool _Disposed;
 
     public void InitializeTrayIcon(MainWindow mainWindow)
     {
-        _mainWindow = mainWindow;
+        _MainWindow = mainWindow;
         App.EventLog.LogInformation("Initializing tray icon...");
 
-        _taskbarIcon = new TaskbarIcon
+        _TaskbarIcon = new TaskbarIcon
         {
             ToolTipText = "Windows No-Reboot Guard",
 
@@ -46,8 +46,8 @@ internal partial class TrayIconService
 
             if (stream != null)
             {
-                _icon = new Icon(stream);
-                _taskbarIcon.UpdateIcon(_icon);
+                _Icon = new Icon(stream);
+                _TaskbarIcon.UpdateIcon(_Icon);
                 App.EventLog.LogInformation("Tray icon loaded from embedded resource.");
             }
             else
@@ -56,8 +56,8 @@ internal partial class TrayIconService
                 string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "favicon.ico");
                 if (File.Exists(iconPath))
                 {
-                    _icon = new Icon(iconPath);
-                    _taskbarIcon.UpdateIcon(_icon);
+                    _Icon = new Icon(iconPath);
+                    _TaskbarIcon.UpdateIcon(_Icon);
                     App.EventLog.LogInformation($"Tray icon loaded from file: {iconPath}");
                 }
                 else
@@ -71,30 +71,26 @@ internal partial class TrayIconService
             App.EventLog.LogError("Failed to load tray icon", ex);
         }
 
-        // Create context menu
         CreateContextMenu();
-
-        _taskbarIcon.ForceCreate();
+        _TaskbarIcon.ForceCreate();
 
         App.EventLog.LogInformation("Tray icon initialized successfully.");
     }
 
     private void CreateContextMenu()
     {
-        if (_taskbarIcon == null)
+        if (_TaskbarIcon == null)
         {
             return;
         }
 
         try
         {
-            // Create MenuFlyout
             MenuFlyout contextMenu = new()
             {
                 Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft
             };
 
-            // Show Window item
             MenuFlyoutItem showItem = new()
             {
                 Text = "Show Window",
@@ -106,10 +102,8 @@ internal partial class TrayIconService
             };
             contextMenu.Items.Add(showItem);
 
-            // Separator
             contextMenu.Items.Add(new MenuFlyoutSeparator());
 
-            // Exit item
             MenuFlyoutItem exitItem = new()
             {
                 Text = "Exit",
@@ -121,7 +115,7 @@ internal partial class TrayIconService
             };
             contextMenu.Items.Add(exitItem);
 
-            _taskbarIcon.ContextFlyout = contextMenu;
+            _TaskbarIcon.ContextFlyout = contextMenu;
 
             App.EventLog.LogInformation("Context menu created successfully");
         }
@@ -133,9 +127,9 @@ internal partial class TrayIconService
 
     private void RestoreWindow()
     {
-        if (_mainWindow == null)
+        if (_MainWindow == null)
         {
-            App.EventLog.LogWarning("RestoreWindow called but _mainWindow is null");
+            App.EventLog.LogWarning("RestoreWindow called but _MainWindow is null");
             return;
         }
 
@@ -143,12 +137,12 @@ internal partial class TrayIconService
         {
             App.EventLog.LogInformation("Attempting to restore window...");
 
-            _mainWindow.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, () =>
+            _MainWindow.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, () =>
             {
                 try
                 {
                     App.EventLog.LogInformation("DispatcherQueue executing ShowWindow");
-                    _mainWindow.ShowWindow();
+                    _MainWindow.ShowWindow();
                 }
                 catch (Exception ex)
                 {
@@ -164,9 +158,9 @@ internal partial class TrayIconService
 
     private void ExitApplication()
     {
-        if (_mainWindow == null)
+        if (_MainWindow == null)
         {
-            App.EventLog.LogWarning("ExitApplication called but _mainWindow is null");
+            App.EventLog.LogWarning("ExitApplication called but _MainWindow is null");
             return;
         }
 
@@ -174,17 +168,16 @@ internal partial class TrayIconService
         {
             App.EventLog.LogInformation("Application exit requested from tray icon.");
 
-            _mainWindow.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () =>
+            _MainWindow.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () =>
             {
                 try
                 {
                     App.EventLog.LogInformation("DispatcherQueue executing RequestExit");
-                    _mainWindow.RequestExit();
+                    _MainWindow.RequestExit();
                 }
                 catch (Exception ex)
                 {
                     App.EventLog.LogError("Error in RequestExit on UI thread", ex);
-                    // Force exit as fallback
                     Application.Current.Exit();
                 }
             });
@@ -197,29 +190,38 @@ internal partial class TrayIconService
 
     public void RemoveTrayIcon()
     {
-        App.EventLog.LogInformation("Removing tray icon...");
-        _taskbarIcon?.Dispose();
-        _taskbarIcon = null;
-        _icon?.Dispose();
-        _icon = null;
-
-        _mainWindow = null;
+        Dispose();
     }
 
-    // Simple ICommand implementation
-    private class DelegateCommand : ICommand
+    public void Dispose()
     {
-        private readonly Action _execute;
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
 
-        public DelegateCommand(Action execute)
+    protected virtual void Dispose(bool disposing)
+    {
+        if (_Disposed)
         {
-            _execute = execute ?? throw new ArgumentNullException(nameof(execute));
+            return;
         }
 
-        public event EventHandler? CanExecuteChanged;
+        if (disposing)
+        {
+            App.EventLog?.LogInformation("Disposing TrayIconService...");
+            _TaskbarIcon?.Dispose();
+            _TaskbarIcon = null;
+            _Icon?.Dispose();
+            _Icon = null;
 
-        public bool CanExecute(object? parameter) => true;
+            _MainWindow = null;
+        }
 
-        public void Execute(object? parameter) => _execute();
+        _Disposed = true;
+    }
+
+    ~TrayIconService()
+    {
+        Dispose(false);
     }
 }

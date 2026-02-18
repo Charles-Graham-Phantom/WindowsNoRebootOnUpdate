@@ -20,7 +20,6 @@ public class UpdateManager
 
     public async Task StartUpdateAsync()
     {
-
         PackageUpdateAvailabilityResult result = await Package.Current.CheckUpdateAvailabilityAsync();
 
         if (result.Availability == PackageUpdateAvailability.Available ||

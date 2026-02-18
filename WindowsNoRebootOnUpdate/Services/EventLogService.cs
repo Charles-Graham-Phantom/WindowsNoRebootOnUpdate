@@ -31,7 +31,7 @@ public class EventLogService
 
     public EventLogService()
     {
-        // UI apps usually run without Admin rights, so we just check if 
+        // UI apps usually run without Admin rights, so we just check if
         // the Service has already created the source for us.
         _eventLogAvailable = CheckEventLogAvailable();
 
@@ -55,7 +55,12 @@ public class EventLogService
         }
     }
 
-    public void LogInformation(string message) => LogEvent(message, EventLogEntryType.Information);
+    public void LogInformation(string message)
+    {
+#if DEBUG
+        LogEvent(message, EventLogEntryType.Information);
+#endif
+    }
 
     public void LogWarning(string message) => LogEvent(message, EventLogEntryType.Warning);
 

@@ -1,16 +1,15 @@
-using Microsoft.Win32;
-
 using System;
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
-using System.Security.Principal;
+using System.Text;
+using System.Threading.Tasks;
 
 namespace WindowsNoRebootOnUpdate.Services;
 
 public class RebootProtectionService
 {
-    private const string WindowsUpdatePolicyPath = @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU";
-    private const string RebootPolicyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update";
+    private const string _PipeName = "WindowsNoRebootGuard_Pipe";
 
     // Win32 API imports
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -26,13 +25,6 @@ public class RebootProtectionService
         _windowHandle = windowHandle;
     }
 
-    public bool IsRunningAsAdministrator()
-    {
-        WindowsIdentity identity = WindowsIdentity.GetCurrent();
-        WindowsPrincipal principal = new(identity);
-        return principal.IsInRole(WindowsBuiltInRole.Administrator);
-    }
-
     public void EnableProtection()
     {
         if (_windowHandle == IntPtr.Zero)
@@ -43,10 +35,19 @@ public class RebootProtectionService
         // Win32 API block (useful for interactive scenarios)
         ShutdownBlockReasonCreate(_windowHandle, "Guard is active to prevent update reboots.");
 
-        // Set Windows Update registry policies to prevent automatic reboot
-        SetRebootPrevention(true);
-
-        App.EventLog?.LogInformation("Reboot protection enabled via registry policies.");
+        // Send command to service to set registry policies
+        _ = Task.Run(async () =>
+        {
+            bool success = await SendCommandToServiceAsync("ENABLE");
+            if (success)
+            {
+                App.EventLog?.LogInformation("Service enabled reboot protection");
+            }
+            else
+            {
+                App.EventLog?.LogWarning("Failed to communicate with service");
+            }
+        });
     }
 
     public void DisableProtection()
@@ -56,102 +57,40 @@ public class RebootProtectionService
             ShutdownBlockReasonDestroy(_windowHandle);
         }
 
-        // Remove registry policies
-        SetRebootPrevention(false);
-
-        App.EventLog?.LogInformation("Reboot protection disabled.");
+        // Send command to service to remove registry policies
+        _ = Task.Run(async () =>
+        {
+            bool success = await SendCommandToServiceAsync("DISABLE");
+            if (success)
+            {
+                App.EventLog?.LogInformation("Service disabled reboot protection");
+            }
+        });
     }
 
-    /// <summary>
-    /// Sets Windows Update registry policies to prevent or allow automatic reboots.
-    /// </summary>
-    private void SetRebootPrevention(bool enable)
+    private async Task<bool> SendCommandToServiceAsync(string command)
     {
         try
         {
-            if (enable)
-            {
-                // Create/Open the Windows Update policy key (requires admin)
-                using (RegistryKey? policyKey = Registry.LocalMachine.CreateSubKey(WindowsUpdatePolicyPath))
-                {
-                    if (policyKey != null)
-                    {
-                        // NoAutoRebootWithLoggedOnUsers = 1: Prevents automatic reboot when users are logged on
-                        policyKey.SetValue("NoAutoRebootWithLoggedOnUsers", 1, RegistryValueKind.DWord);
+            using NamedPipeClientStream pipeClient = new(".", _PipeName, PipeDirection.InOut);
 
-                        // AUOptions = 3: Auto download and notify for install (no auto reboot)
-                        policyKey.SetValue("AUOptions", 3, RegistryValueKind.DWord);
-                    }
-                }
+            await pipeClient.ConnectAsync(5000); // 5 second timeout
 
-                // Additional protection: Set the reboot delay to maximum
-                using (RegistryKey? rebootKey = Registry.LocalMachine.CreateSubKey(RebootPolicyPath))
-                {
-                    rebootKey?.SetValue("AUOptions", 3, RegistryValueKind.DWord);
-                }
+            byte[] buffer = Encoding.UTF8.GetBytes(command);
+            await pipeClient.WriteAsync(buffer, 0, buffer.Length);
+            await pipeClient.FlushAsync();
 
-                App.EventLog?.LogInformation("Registry policies set: NoAutoRebootWithLoggedOnUsers=1, AUOptions=3");
-            }
-            else
-            {
-                // Remove the policies to restore default Windows Update behavior
-                using (RegistryKey? policyKey = Registry.LocalMachine.OpenSubKey(WindowsUpdatePolicyPath, true))
-                {
-                    if (policyKey != null)
-                    {
-                        policyKey.DeleteValue("NoAutoRebootWithLoggedOnUsers", false);
-                        policyKey.DeleteValue("AUOptions", false);
-                    }
-                }
+            // Read response
+            byte[] responseBuffer = new byte[1024];
+            int bytesRead = await pipeClient.ReadAsync(responseBuffer, 0, responseBuffer.Length);
+            string response = Encoding.UTF8.GetString(responseBuffer, 0, bytesRead);
 
-                using (RegistryKey? rebootKey = Registry.LocalMachine.OpenSubKey(RebootPolicyPath, true))
-                {
-                    rebootKey?.DeleteValue("AUOptions", false);
-                }
-
-                App.EventLog?.LogInformation("Registry policies removed - default Windows Update behavior restored.");
-            }
-
-            // Notify Windows Update service to reload policies
-            NotifyWindowsUpdateService();
-        }
-        catch (UnauthorizedAccessException)
-        {
-            App.EventLog?.LogError("CRITICAL: Access denied to registry. App must run as Administrator!");
-            throw;
+            return response.StartsWith("OK");
         }
         catch (Exception ex)
         {
-            App.EventLog?.LogError($"Failed to set registry policies: {ex.Message}", ex);
-            throw;
-        }
-    }
-
-    /// <summary>
-    /// Notifies the Windows Update service to reload its configuration.
-    /// </summary>
-    private void NotifyWindowsUpdateService()
-    {
-        try
-        {
-            ProcessStartInfo psi = new()
-            {
-                FileName = "net",
-                Arguments = "stop wuauserv",
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                WindowStyle = ProcessWindowStyle.Hidden
-            };
-            Process.Start(psi)?.WaitForExit(5000);
-
-            psi.Arguments = "start wuauserv";
-            Process.Start(psi)?.WaitForExit(5000);
-
-            App.EventLog?.LogInformation("Windows Update service restarted to apply new policies.");
-        }
-        catch (Exception ex)
-        {
-            App.EventLog?.LogWarning($"Failed to restart Windows Update service: {ex.Message}");
+            App.EventLog?.LogError($"Failed to communicate with service: {ex.Message}", ex);
+            return false;
         }
     }
 

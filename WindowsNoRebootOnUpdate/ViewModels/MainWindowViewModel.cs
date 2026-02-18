@@ -11,75 +11,71 @@ using WindowsNoRebootOnUpdate.Services;
 
 namespace WindowsNoRebootOnUpdate.ViewModels;
 
-public class MainWindowViewModel : ViewModelBase
+public partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
-    private readonly RebootProtectionService _protectionService;
-    private readonly StartupRegistryService _startupService;
-    private readonly UpdateManager _updateManager;
+    private readonly RebootProtectionService _ProtectionService;
+    private readonly StartupRegistryService _StartupService;
+    private readonly UpdateManager _UpdateManager;
+    private bool _Disposed;
 
-    private string _statusText = "Status: Initializing...";
-    private SolidColorBrush _statusColor = new(Colors.Gray);
-    private string _toggleButtonText = "Enable Guard";
-    private bool _isProtectionActive;
-    private bool _startWithWindows;
-    private bool _startMinimized = true;
-    private bool _stayAlive = true; // Changed from false
-    private bool _updateAvailable;
-    private Visibility _updateButtonVisibility = Visibility.Collapsed;
-    private bool _isAdministrator;
-    private bool _shouldStartHidden;
-    private Visibility _actionButtonsVisibility = Visibility.Collapsed;
+    private string _StatusText = "Status: Initializing...";
+    private SolidColorBrush _StatusColor = new(Colors.Gray);
+    private string _ToggleButtonText = "Enable Guard";
+    private bool _IsProtectionActive;
+    private bool _StartWithWindows;
+    private bool _StartMinimized = true;
+    private bool _StayAlive = true; // Changed from false
+    private Visibility _UpdateButtonVisibility = Visibility.Collapsed;
+    private bool _ShouldStartHidden;
+    private Visibility _ActionButtonsVisibility = Visibility.Collapsed;
 
     public MainWindowViewModel(
         RebootProtectionService protectionService,
         StartupRegistryService startupService,
         UpdateManager updateManager)
     {
-        _protectionService = protectionService ?? throw new ArgumentNullException(nameof(protectionService));
-        _startupService = startupService ?? throw new ArgumentNullException(nameof(startupService));
-        _updateManager = updateManager ?? throw new ArgumentNullException(nameof(updateManager));
+        _ProtectionService = protectionService ?? throw new ArgumentNullException(nameof(protectionService));
+        _StartupService = startupService ?? throw new ArgumentNullException(nameof(startupService));
+        _UpdateManager = updateManager ?? throw new ArgumentNullException(nameof(updateManager));
 
         // Initialize commands
-        ToggleProtectionCommand = new RelayCommand(ToggleProtection, () => IsAdministrator);
         AllowRebootCommand = new RelayCommand(AllowReboot);
         DismissCommand = new RelayCommand(Dismiss);
         ExitCommand = new RelayCommand(OnExit);
         UpdateAppCommand = new AsyncRelayCommand(UpdateAppAsync);
-
-        CheckAdministratorStatus();
     }
 
     // Properties
     public string StatusText
     {
-        get => _statusText;
-        set => SetProperty(ref _statusText, value);
+        get => _StatusText;
+        set => SetProperty(ref _StatusText, value);
     }
 
     public SolidColorBrush StatusColor
     {
-        get => _statusColor;
-        set => SetProperty(ref _statusColor, value);
+        get => _StatusColor;
+        set => SetProperty(ref _StatusColor, value);
     }
 
     public string ToggleButtonText
     {
-        get => _toggleButtonText;
-        set => SetProperty(ref _toggleButtonText, value);
+        get => _ToggleButtonText;
+        set => SetProperty(ref _ToggleButtonText, value);
     }
 
     public bool IsProtectionActive
     {
-        get => _isProtectionActive;
-        private set => SetProperty(ref _isProtectionActive, value);
+        get => _IsProtectionActive;
+        private set => SetProperty(ref _IsProtectionActive, value);
     }
 
     public bool StartWithWindows
     {
-        get => _startWithWindows;
+        get => _StartWithWindows;
         set
         {
-            if (SetProperty(ref _startWithWindows, value))
+            if (SetProperty(ref _StartWithWindows, value))
             {
                 UpdateStartupRegistry();
             }
@@ -88,10 +84,10 @@ public class MainWindowViewModel : ViewModelBase
 
     public bool StartMinimized
     {
-        get => _startMinimized;
+        get => _StartMinimized;
         set
         {
-            if (SetProperty(ref _startMinimized, value))
+            if (SetProperty(ref _StartMinimized, value))
             {
                 UpdateStartupRegistry();
             }
@@ -100,42 +96,31 @@ public class MainWindowViewModel : ViewModelBase
 
     public bool StayAlive
     {
-        get => _stayAlive;
-        set => SetProperty(ref _stayAlive, value);
-    }
-
-    public bool IsAdministrator
-    {
-        get => _isAdministrator;
-        private set
-        {
-            if (SetProperty(ref _isAdministrator, value))
-            {
-                ((RelayCommand)ToggleProtectionCommand).RaiseCanExecuteChanged();
-            }
-        }
+        get => _StayAlive;
+        set => SetProperty(ref _StayAlive, value);
     }
 
     public Visibility UpdateButtonVisibility
     {
-        get => _updateButtonVisibility;
-        set => SetProperty(ref _updateButtonVisibility, value);
+        get => _UpdateButtonVisibility;
+        set => SetProperty(ref _UpdateButtonVisibility, value);
     }
 
     public bool ShouldStartHidden
     {
-        get => _shouldStartHidden;
-        private set => SetProperty(ref _shouldStartHidden, value);
+        get => _ShouldStartHidden;
+        private set => SetProperty(ref _ShouldStartHidden, value);
     }
 
     public Visibility ActionButtonsVisibility
     {
-        get => _actionButtonsVisibility;
-        set => SetProperty(ref _actionButtonsVisibility, value);
+        get => _ActionButtonsVisibility;
+        set => SetProperty(ref _ActionButtonsVisibility, value);
     }
 
     // Commands
     public ICommand ToggleProtectionCommand { get; }
+
     public ICommand AllowRebootCommand { get; }
     public ICommand DismissCommand { get; }
     public ICommand ExitCommand { get; }
@@ -143,7 +128,9 @@ public class MainWindowViewModel : ViewModelBase
 
     // Events for communication with View
     public event EventHandler? RequestExit;
+
     public event EventHandler? RequestHideWindow;
+
     public event EventHandler? RequestShowWindow;
 
     // Initialization
@@ -158,21 +145,10 @@ public class MainWindowViewModel : ViewModelBase
         _ = CheckForUpdatesAsync(); // Fire and forget
     }
 
-    private void CheckAdministratorStatus()
-    {
-        IsAdministrator = _protectionService.IsRunningAsAdministrator();
-
-        if (!IsAdministrator)
-        {
-            StatusText = "WARNING: Not running as Administrator";
-            StatusColor = new SolidColorBrush(Colors.Orange);
-        }
-    }
-
     private void LoadStartupSettings()
     {
-        _startWithWindows = _startupService.IsStartWithWindowsEnabled();
-        _startMinimized = _startupService.IsStartMinimizedEnabled();
+        _StartWithWindows = _StartupService.IsStartWithWindowsEnabled();
+        _StartMinimized = _StartupService.IsStartMinimizedEnabled();
 
         // Notify UI without triggering registry updates
         OnPropertyChanged(nameof(StartWithWindows));
@@ -183,7 +159,7 @@ public class MainWindowViewModel : ViewModelBase
     {
         try
         {
-            _startupService.UpdateStartupSettings(StartWithWindows, StartMinimized);
+            _StartupService.UpdateStartupSettings(StartWithWindows, StartMinimized);
         }
         catch (Exception ex)
         {
@@ -193,13 +169,6 @@ public class MainWindowViewModel : ViewModelBase
 
     private void ToggleProtection()
     {
-        if (!IsAdministrator)
-        {
-            StatusText = "ERROR: Must run as Administrator!";
-            StatusColor = new SolidColorBrush(Colors.Red);
-            return;
-        }
-
         if (IsProtectionActive)
         {
             DisableProtection();
@@ -214,7 +183,7 @@ public class MainWindowViewModel : ViewModelBase
     {
         try
         {
-            _protectionService.EnableProtection();
+            _ProtectionService.EnableProtection();
 
             StatusText = "Status: Protection ACTIVE";
             StatusColor = new SolidColorBrush(Colors.Green);
@@ -239,7 +208,7 @@ public class MainWindowViewModel : ViewModelBase
     {
         try
         {
-            _protectionService.DisableProtection();
+            _ProtectionService.DisableProtection();
 
             StatusText = "Status: Protection DISABLED";
             StatusColor = new SolidColorBrush(Colors.Red);
@@ -259,7 +228,7 @@ public class MainWindowViewModel : ViewModelBase
     {
         try
         {
-            _protectionService.InitiateReboot();
+            _ProtectionService.InitiateReboot();
         }
         catch (Exception ex)
         {
@@ -307,7 +276,7 @@ public class MainWindowViewModel : ViewModelBase
     {
         try
         {
-            if (await _updateManager.IsUpdateAvailableAsync())
+            if (await _UpdateManager.IsUpdateAvailableAsync())
             {
                 StatusText = "App Update Available!";
                 StatusColor = new SolidColorBrush(Colors.Orange);
@@ -325,12 +294,45 @@ public class MainWindowViewModel : ViewModelBase
         try
         {
             StatusText = "Downloading update...";
-            await _updateManager.StartUpdateAsync();
+            await _UpdateManager.StartUpdateAsync();
         }
         catch (Exception ex)
         {
             StatusText = "Update failed";
             App.EventLog?.LogError($"Failed to update app: {ex.Message}", ex);
         }
+    }
+
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (_Disposed)
+        {
+            return;
+        }
+
+        if (disposing)
+        {
+            App.EventLog?.LogInformation("Disposing MainWindowViewModel...");
+
+            try
+            {
+                if (IsProtectionActive)
+                {
+                    DisableProtection();
+                }
+            }
+            catch (Exception ex)
+            {
+                App.EventLog?.LogError($"Error disabling protection during dispose: {ex.Message}", ex);
+            }
+        }
+
+        _Disposed = true;
     }
 }

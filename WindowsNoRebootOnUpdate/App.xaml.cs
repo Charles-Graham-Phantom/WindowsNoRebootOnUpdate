@@ -17,12 +17,14 @@ public partial class App : Application
 
         this.InitializeComponent();
 
-        // Log unhandled exceptions
-        this.UnhandledException += (sender, e) =>
-        {
-            EventLog.LogError($"Unhandled exception: {e.Message}", e.Exception);
-            e.Handled = true;
-        };
+        // Use weak event pattern or unsubscribe on exit
+        this.UnhandledException += App_UnhandledException;
+    }
+
+    private void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        EventLog.LogError($"Unhandled exception: {e.Message}", e.Exception);
+        e.Handled = true;
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -31,5 +33,11 @@ public partial class App : Application
 
         m_window = new MainWindow();
         m_window.Activate();
+    }
+
+    // Clean up on exit
+    ~App()
+    {
+        this.UnhandledException -= App_UnhandledException;
     }
 }
