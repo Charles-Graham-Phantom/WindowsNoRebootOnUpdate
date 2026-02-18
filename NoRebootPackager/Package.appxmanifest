@@ -1,0 +1,68 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:uap18="http://schemas.microsoft.com/appx/manifest/uap/windows10/18"
+  IgnorableNamespaces="uap rescap desktop6 uap5 uap18">
+
+    <Identity
+      Name="37a10a3c-71ae-48d4-87b3-010b013ba4fd"
+      Publisher="CN=PhantomComputersLLC"
+      Version="1.0.42.0" />
+
+    <Properties>
+        <DisplayName>No reboot after update</DisplayName>
+        <PublisherDisplayName>Phantom Computers LLC</PublisherDisplayName>
+        <Logo>Images\StoreLogo.png</Logo>
+    </Properties>
+
+    <Dependencies>
+        <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+        <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+        <PackageDependency Name="Microsoft.WindowsAppRuntime.1.8" MinVersion="8000.770.947.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+    </Dependencies>
+
+    <Resources>
+        <Resource Language="x-generate"/>
+    </Resources>
+
+    <Applications>
+        <!-- Main WinUI Application -->
+        <Application Id="App"
+          Executable="WindowsNoRebootOnUpdate.exe"
+          EntryPoint="Windows.FullTrustApplication" uap18:RuntimeBehavior="windowsApp" uap18:TrustLevel="appContainer">
+            <uap:VisualElements
+              DisplayName="Windows No-Reboot Guard"
+              Description="Prevents automatic reboots after Windows updates"
+              BackgroundColor="transparent"
+              Square150x150Logo="Images\Square150x150Logo.png"
+              Square44x44Logo="Images\Square44x44Logo.png">
+                <uap:DefaultTile Wide310x150Logo="Images\Wide310x150Logo.png"  Square71x71Logo="Images\SmallTile.png" Square310x310Logo="Images\LargeTile.png"/>
+                <uap:SplashScreen Image="Images\SplashScreen.png" />
+            </uap:VisualElements>
+            <Extensions>
+                <uap5:Extension Category="windows.startupTask">
+                    <uap5:StartupTask TaskId="WinNoRebootStartup" Enabled="true" DisplayName="Windows No-Reboot Guard" />
+                </uap5:Extension>
+                <!-- Service Extension -->
+                <desktop6:Extension Category="windows.service" Executable="NoRebootWorker\NoRebootWorker.exe" EntryPoint="Windows.FullTrustApplication">
+                    <desktop6:Service
+                        Name="NoRebootService"
+                        StartupType="auto"
+                        StartAccount="localSystem" />
+                </desktop6:Extension>
+            </Extensions>
+        </Application>
+    </Applications>
+
+    <Capabilities>
+        <rescap:Capability Name="runFullTrust" />
+        <rescap:Capability Name="allowElevation" />
+        <rescap:Capability Name="localSystemServices" />
+        <rescap:Capability Name="packagedServices" />
+    </Capabilities>
+</Package>

@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "WindowsNoRebootOnUpdate (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "WindowsNoRebootOnUpdate (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}

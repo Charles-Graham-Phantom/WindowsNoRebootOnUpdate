@@ -1,0 +1,15 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="NoRebootPackager/NoRebootPackager.wapproj" Type="c7167f0d-bc9f-4e6e-afe1-012c56b48db5">
+    <Deploy />
+  </Project>
+  <Project Path="NoRebootWorker/NoRebootWorker.csproj">
+    <Platform Project="x64" />
+  </Project>
+  <Project Path="WindowsNoRebootOnUpdate/WindowsNoRebootOnUpdate.csproj">
+    <Platform Project="x64" />
+    <Deploy />
+  </Project>
+</Solution>
